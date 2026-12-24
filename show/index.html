@@ -211,17 +211,21 @@ async function importDrive(){
   msg("Procurando os cantores na pasta Vs - repertório…");
   const artists=(await driveList("'"+DRIVE_FOLDER+"' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"));
   let added=0,skipped=0,total=0;
-  const plan=[];
+  const plan=[],seen=new Set();
   for(const artist of artists){
    const items=await driveList("'"+artist.id+"' in parents and trashed=false");
-   for(const item of items)if(item.mimeType==="application/vnd.google-apps.folder")plan.push({artist:artist.name,folder:item});
+   for(const item of items)if(item.mimeType==="application/vnd.google-apps.folder"&&!seen.has(item.id)){seen.add(item.id);plan.push({artist:artist.name,folder:item})}
   }
+  msg("Achei "+plan.length+" músicas em "+artists.length+" pastas de artistas. Baixando…");
   total=plan.length;
   for(let i=0;i<plan.length;i++){
    const {artist,folder}=plan[i],name=folder.name;
    if(songs.some(s=>s.name===name)){skipped++;continue}
    msg("Baixando "+(i+1)+" de "+total+": "+name+" ("+artist+")");
-   const files=(await driveList("'"+folder.id+"' in parents and trashed=false")).filter(f=>/\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i.test(f.name)&&!f.name.startsWith("._")).slice(0,16);
+   let inner=await driveList("'"+folder.id+"' in parents and trashed=false");
+   let files=inner.filter(f=>/\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i.test(f.name)&&!f.name.startsWith("._"));
+   if(!files.length)for(const sub of inner.filter(f=>f.mimeType==="application/vnd.google-apps.folder")){const deep=await driveList("'"+sub.id+"' in parents and trashed=false");files.push(...deep.filter(f=>/\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i.test(f.name)&&!f.name.startsWith("._")))}
+   files=files.slice(0,16);
    if(!files.length){skipped++;continue}
    const tracks=await Promise.all(files.map(async f=>{const c=f.name.replace(/\.[^.]+$/,"");return{name:c,blob:await driveDownload(f.id),vol:.8,gain:1,mute:false,solo:false,pan:/[ _-]L$/i.test(c)?-1:/[ _-]R$/i.test(c)?1:0}}));
    const s={id:uid(),name,artist,tracks};await stored(s);songs.push(s);added++;
