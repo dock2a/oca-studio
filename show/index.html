@@ -22,7 +22,7 @@ header{justify-content:space-between}
 button,select,input[type=text]{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px}
 button{cursor:pointer}button:focus-visible{outline:2px solid var(--cue)}
 .on{border-color:var(--cue);color:var(--cue)}
-nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0}
 .pads{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 @media(min-width:600px){.pads{grid-template-columns:repeat(3,1fr)}}
 .pad{min-height:112px;min-width:0;text-align:left;border-radius:14px;border-width:2px;display:flex;flex-direction:column;justify-content:space-between;overflow-wrap:anywhere;user-select:none;touch-action:manipulation}
@@ -81,7 +81,7 @@ html{background:#0b0e15}body{background:transparent}
 <div id="wall" aria-hidden="true"></div>
 <div id="app">
 <header><h1 class="logo" aria-label="OCA STÚDIO"><svg viewBox="0 0 48 52" width="42" height="46" aria-hidden="true"><defs><linearGradient id="ouro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe7a3"/><stop offset=".5" stop-color="#e8b449"/><stop offset="1" stop-color="#b9822a"/></linearGradient></defs><path d="M24 50C17 46 3 27 3 15C3 6 12 2 24 2S45 6 45 15C45 27 31 46 24 50Z" fill="#05070b" stroke="url(#ouro)" stroke-width="2.5"/><g stroke="url(#ouro)" stroke-width="3" stroke-linecap="round"><path d="M12 15v5M17 11v13M22 7v20M27 13v11M32 10v16M37 14v6"/></g></svg><span><b>OCA</b><small>STÚDIO</small></span><em class="ver">v7</em></h1><div class="row"><span class="mono">Show <b id="clock">0:00:00</b></span><button id="clockReset">Zerar</button></div></header>
-<nav><button data-v="stage">Palco</button><button data-v="mix">Canais</button><button data-v="set">Repertório</button></nav>
+<nav><button data-v="stage">Palco</button><button data-v="mix">Canais</button><button data-v="set">Repertório</button><button data-v="lib">Lista de músicas</button></nav>
 <div id="msg" role="status"></div>
 <div class="box" id="namebox" hidden><p>Adicione todas as faixas desta música, digite o nome e toque em Criar música.</p><p id="picked" class="mono"></p><p><button id="more">+ Adicionar outra faixa</button></p><div class="row"><input type="text" id="songname" class="name" aria-label="Nome da música"><button id="createSong">Criar música</button><button id="cancelSong">Cancelar</button></div></div>
 <main id="view"></main>
@@ -191,6 +191,63 @@ function wav(sec,fn){const r=22050,n=r*sec,b=new DataView(new ArrayBuffer(44+n*2
 function demo(){const sin=(f,t)=>Math.sin(2*Math.PI*f*t),root=t=>[110,146.83,164.81,110][(t/2|0)%4];
  const tr=(name,fn,pan)=>({name,blob:wav(24,fn),vol:.8,gain:1,mute:false,solo:false,pan});
  addSong({id:uid(),name:"Exemplo de teste",tracks:[tr("CLICK",t=>(t%.5)<.03?sin((t%2)<.5?1600:1000,t)*.5:0,-1),tr("BAIXO",t=>sin(root(t)/2,t)*.35*Math.exp(-(t%.5)*3),1),tr("TECLADO",t=>(sin(root(t)*2,t)+sin(root(t)*2.52,t)+sin(root(t)*3,t))*.08,1)]});saveMeta();render()}
+
+/* importação do Google Drive (pasta Vs - repertório) */
+const DRIVE_CLIENT_ID="112862569444-u9uq77945aepjb5bum6rss54qqvuf68a.apps.googleusercontent.com",DRIVE_FOLDER="1hP0U9PdSkSDmkhvgOOtT3KwB_8GdGWnq";
+let driveToken=null;
+function driveAuth(){return new Promise((ok,no)=>{
+ const go=()=>{const tc=google.accounts.oauth2.initTokenClient({client_id:DRIVE_CLIENT_ID,scope:"https://www.googleapis.com/auth/drive.readonly",callback:r=>{if(r.access_token){driveToken=r.access_token;ok()}else no(new Error(r.error||"sem token"))},error_callback:e=>no(e)});tc.requestAccessToken({prompt:driveToken?"":"consent"})};
+ if(window.google&&google.accounts)return go();
+ const sc=document.createElement("script");sc.src="https://accounts.google.com/gsi/client";sc.onload=go;sc.onerror=no;document.head.append(sc)})}
+async function driveList(q){let files=[],pageToken="";
+ do{const u="https://www.googleapis.com/drive/v3/files?q="+encodeURIComponent(q)+"&pageSize=1000&fields=nextPageToken,files(id,name,mimeType,size)&orderBy=name"+(pageToken?"&pageToken="+pageToken:"");
+  const r=await fetch(u,{headers:{Authorization:"Bearer "+driveToken}});if(!r.ok)throw new Error("Drive "+r.status);
+  const d=await r.json();files.push(...(d.files||[]));pageToken=d.nextPageToken||""}while(pageToken);
+ return files}
+async function driveDownload(id){const r=await fetch("https://www.googleapis.com/drive/v3/files/"+id+"?alt=media",{headers:{Authorization:"Bearer "+driveToken}});if(!r.ok)throw new Error("Drive "+r.status);return r.blob()}
+async function importDrive(){
+ try{
+  msg("Entrando no Google Drive…");await driveAuth();
+  msg("Procurando os cantores na pasta Vs - repertório…");
+  const artists=(await driveList("'"+DRIVE_FOLDER+"' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"));
+  let added=0,skipped=0,total=0;
+  const plan=[];
+  for(const artist of artists){
+   const items=await driveList("'"+artist.id+"' in parents and trashed=false");
+   for(const item of items)if(item.mimeType==="application/vnd.google-apps.folder")plan.push({artist:artist.name,folder:item});
+  }
+  total=plan.length;
+  for(let i=0;i<plan.length;i++){
+   const {artist,folder}=plan[i],name=folder.name;
+   if(songs.some(s=>s.name===name)){skipped++;continue}
+   msg("Baixando "+(i+1)+" de "+total+": "+name+" ("+artist+")");
+   const files=(await driveList("'"+folder.id+"' in parents and trashed=false")).filter(f=>/\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i.test(f.name)&&!f.name.startsWith("._")).slice(0,16);
+   if(!files.length){skipped++;continue}
+   const tracks=[];
+   for(const f of files){const c=f.name.replace(/\.[^.]+$/,"");tracks.push({name:c,blob:await driveDownload(f.id),vol:.8,gain:1,mute:false,solo:false,pan:/[ _-]L$/i.test(c)?-1:/[ _-]R$/i.test(c)?1:0})}
+   const s={id:uid(),name,artist,tracks};await stored(s);songs.push(s);added++;
+  }
+  render();view="lib";msg(added+" música(s) baixada(s) do Drive para a Lista de músicas."+(skipped?" "+skipped+" já estavam no app ou vazias.":""));
+ }catch(e){render();msg("Não consegui baixar do Drive. Confira o login do Google e a internet, depois tente de novo.")}
+}
+
+let libArtist=null;
+function libView(){
+ const byArtist={};for(const s of songs){const a=s.artist||"Sem artista";(byArtist[a]=byArtist[a]||[]).push(s)}
+ const artists=Object.keys(byArtist).sort((a,b)=>a.localeCompare(b));
+ let h=`<div class="row box"><b class="name">Lista de músicas</b><button data-a="drive">Baixar mais músicas do Drive</button><button data-a="files">Importar arquivo/ZIP</button></div>`;
+ if(!songs.length)h+=`<div class="box"><p>Nenhuma música baixada ainda. Toque em <b>Baixar mais músicas do Drive</b>, entre com sua conta Google e o app baixa todos os VS da pasta Vs - repertório, cada artista na sua pasta.</p></div>`;
+ if(libArtist&&byArtist[libArtist]){
+  h+=`<div class="row box"><button data-a="libback">← Artistas</button><b class="name">${esc(libArtist)}</b><span class="mono">${byArtist[libArtist].length} música(s)</span></div>`;
+  h+=byArtist[libArtist].slice().sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{
+   const inShow=list().items.some(i=>i.songId===s.id);
+   return `<div class="box"><div class="row"><b class="name">${esc(s.name)}</b><span class="mono">${s.tracks.length} instrumentos</span>${inShow?`<span class="mono">já está no show</span>`:`<button data-a="put" data-id="${s.id}">Adicionar ao show</button>`}</div><div class="mono" style="margin-top:6px">${s.tracks.map(t=>esc(t.name)).join(" · ")}</div></div>`}).join("");
+ }else{
+  libArtist=null;
+  h+=artists.map(a=>`<div class="box"><div class="row"><b class="name">📁 ${esc(a)}</b><span class="mono">${byArtist[a].length} música(s)</span><button data-a="artist" data-artist="${esc(a)}">Abrir pasta</button></div></div>`).join("");
+ }
+ return h;
+}
 /* telas */
 function render(){arrange();document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===view));
  const s=song(cur);$("#now").textContent=s?s.name:"Nenhuma música";$("#playBtn").textContent=loading?"Carregando…":playing?"Pausar":"Tocar";
@@ -200,6 +257,7 @@ function render(){arrange();document.querySelectorAll("nav button").forEach(b=>b
  if(view==="stage"){v.innerHTML=avatarImg()+bar+(ts?`<div class="row box"><span class="name">Tom de <b>${esc(ts.name)}</b></span><button data-a="down1">− Baixar</button><b>${tn>0?"+":""}${tn}</b><button data-a="up1">+ Subir</button><button data-a="tone0">Original</button></div>`:"")+(items.length?`<div class="pads">${items.map((it,i)=>{const x=song(it.songId);return head(it,items[i-1])+`<button class="pad ${x.id===cur&&(playing||loading)?"play":""} ${x.id===cueId?"cue":""}" data-pad="${x.id}"><small>${i+1} · ${x.id===cur&&playing?"tocando":x.id===cueId?"próxima":x.tracks.length+" canal(is)"}</small><b>${esc(x.name)}</b>${openPad===x.id?'<span class="act"><i data-a="restart">Reiniciar</i><i data-a="halt">Parar</i></span>':`<small>${it.after===null?"para no fim":"emenda em "+it.after+" s"}</small>`}</button>`}).join("")}</div><p class="mono">Um toque prepara a próxima. Dois toques tocam na hora.</p>`:`<div class="box">Sua lista está vazia. Adicione os áudios do VS com nomes como <b>Música (CLICK).mp3</b> e <b>Música (BAIXO).mp3</b>, ou um arquivo estéreo com click de um lado.<p><button data-a="demo">Carregar música de exemplo</button></p></div>`)}
  else if(view==="mix"){v.innerHTML=`<div class="row box"><button data-a="swap" class="${swap?"on":""}">Inverter L/R${swap?" (ligado)":""}</button><span class="mono">Fone da banda num lado, PA no outro</span></div>`+(s?s.tracks.map((t,i)=>`<div class="box"><div class="row"><b class="name">${esc(t.name)}</b><button data-a="mute" data-i="${i}" class="${t.mute?"on":""}">Mudo</button><button data-a="solo" data-i="${i}" class="${t.solo?"on":""}">Solo</button><select data-pan="${i}" aria-label="Saída"><option value="-1">Só esquerda</option><option value="0">Os dois lados</option><option value="1">Só direita</option></select></div><label>Volume<input type="range" min="0" max="1" step=".01" value="${t.vol}" data-k="vol" data-i="${i}"><span>${Math.round(t.vol*100)}</span></label><label>Ganho<input type="range" min="0" max="2" step=".05" value="${t.gain}" data-k="gain" data-i="${i}"><span>${t.gain.toFixed(1)}x</span></label></div>`).join(""):`<div class="box">Toque uma música no Palco para ajustar os canais dela.</div>`);
   if(s)v.querySelectorAll("[data-pan]").forEach(e=>e.value=s.tracks[e.dataset.pan].pan)}
+ else if(view==="lib")v.innerHTML=libView();
  else v.innerHTML=setView(bar);}
 async function listText(){const rows=[];let tot=0,i=0;for(const it of list().items){let d=0;try{d=Math.max(...(await load(it.songId)).map(b=>b.duration))}catch(e){}if(it.songId!==cur&&it.songId!==cueId)delete buffers[it.songId];tot+=d;if(it.block&&rows.block!==it.block)rows.push("","["+(rows.block=it.block)+"]");rows.push(`${++i}. ${song(it.songId).name}  ${fmt(d)}`)}return [list().name,"",...rows,"","Total: "+fmt(tot)]}
 function pdf(lines){const clean=s=>[...s].map(c=>c.charCodeAt(0)>255?"?":c).join("").replace(/[\\()]/g,"\\$&"),pages=[];for(let i=0;i<lines.length;i+=45)pages.push(lines.slice(i,i+45));
@@ -243,8 +301,9 @@ let lastTap={id:null,t:0};
 document.addEventListener("click",async e=>{const nav=e.target.closest("[data-v]");if(nav){view=nav.dataset.v;return render()}
  const act=e.target.closest("[data-a]"),pad=e.target.closest("[data-pad]");
  if(act){const a=act.dataset.a,i=+act.dataset.i,s=song(cur),items=list().items;
+  if(a==="artist"){libArtist=act.dataset.artist;return render()}if(a==="libback"){libArtist=null;return render()}
   if(a==="wall")return $("#photo").click();if(a==="wall0"){setWall(null);save("meta",false,"wall");return msg("Papel de parede padrão.")}
-  if(a==="add")return $("#files").click();if(a==="demo")return demo();
+  if(a==="add"){view="lib";return render()}if(a==="drive")return importDrive();if(a==="files")return $("#files").click();if(a==="demo")return demo();
   if(a==="restart")return play(cur);if(a==="halt"){openPad=null;return stop()}
   if(a==="down1")return changeTone(-1);if(a==="up1")return changeTone(1);if(a==="tone0")return changeTone(0);
   if(a==="swap"){swap=!swap;route()}
