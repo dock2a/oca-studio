@@ -54,6 +54,11 @@ footer{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:
 @keyframes flutua3d{0%,100%{transform:translateY(0) rotateY(-16deg)}50%{transform:translateY(-14px) rotateY(16deg)}}
 @keyframes sombra{50%{transform:scale(.7);opacity:.6}}
 .stage figure{cursor:pointer;-webkit-tap-highlight-color:transparent}.stage .reacting img{animation:none}
+.balao{position:absolute;top:-34px;z-index:2;left:50%;transform:translateX(-50%);white-space:nowrap;background:#fff;color:#111;font-weight:700;border-radius:14px;padding:6px 12px;animation:surge .3s ease}
+.stage .oi:not(:has(img[src^="blob"])) img{animation:cumprimenta 2s ease}
+.stage .bravo img{animation:bravo .25s linear 8;filter:drop-shadow(0 0 18px #ff2d3c) saturate(1.5)}
+@keyframes cumprimenta{15%{transform:translateY(-22px) rotate(-4deg)}35%{transform:translateY(0) rotate(5deg)}55%{transform:translateY(8px) scale(1.03,.96)}75%{transform:translateY(-10px) rotate(-3deg)}}
+@keyframes bravo{25%{transform:translateX(-7px) rotate(-3deg) scale(1.08)}75%{transform:translateX(7px) rotate(3deg) scale(1.08)}}
 @media(prefers-reduced-motion:reduce){.stage figure,.stage img,.stage figure::after{animation:none}}
 
 #intro{position:fixed;inset:0;z-index:20;background:#08090d;display:grid;place-content:center;justify-items:center;gap:28px;cursor:pointer;animation:sai .8s ease 6.2s forwards}
@@ -215,7 +220,9 @@ function avatarImg(){const l=list(),v=l.av;let imgs=null,names=[];
  return imgs?`<div class="avatar ${imgs.length>1?"trio":""}"><div class="stage">${imgs.map((u,i)=>`<figure data-fig="${names[i]||""}" style="--d:${-i*1.3}s"><img src="${u}" alt="Avatar do show"></figure>`).join("")}</div><b>${esc(l.name)}</b></div>`:""}
 /* reações ao toque: um arquivo animado por boneco */
 const REACTIONS={show:{oi:{file:"oi-show.webp",ms:5700}}},clips={};
-function react(fig,kind){const r=(REACTIONS[fig.dataset.fig]||{})[kind];if(!r||fig.classList.contains("reacting"))return;const img=fig.querySelector("img"),still=img.getAttribute("src");fig.classList.add("reacting");
+/* sem vídeo, o boneco reage por movimento e balão */
+function simple(fig,kind){fig.classList.add("reacting",kind);const t=document.createElement("span");t.className="balao";t.textContent=kind==="oi"?"Opa! 👋":"💢 Ei, para!";fig.append(t);setTimeout(()=>{t.remove();fig.classList.remove("reacting",kind)},2000)}
+function react(fig,kind){if(!fig.dataset.fig||fig.classList.contains("reacting"))return;const r=(REACTIONS[fig.dataset.fig]||{})[kind];if(!r)return simple(fig,kind);const img=fig.querySelector("img"),still=img.getAttribute("src");fig.classList.add("reacting");
  (clips[r.file]||(clips[r.file]=fetch(r.file).then(x=>{if(!x.ok)throw 0;return x.blob()}))).then(b=>{const u=URL.createObjectURL(b);img.src=u;setTimeout(()=>{img.src=still;fig.classList.remove("reacting");URL.revokeObjectURL(u)},r.ms)}).catch(()=>{delete clips[r.file];fig.classList.remove("reacting")})}
 let taps=0,tapTimer;
 document.addEventListener("click",e=>{const fig=e.target.closest("[data-fig]");if(!fig)return;taps++;clearTimeout(tapTimer);tapTimer=setTimeout(()=>{react(fig,taps>1?"bravo":"oi");taps=0},350)});
