@@ -44,7 +44,8 @@ footer{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:
 #knob span{position:absolute;inset:0;display:grid;place-items:center;font-size:13px}
 #msg{color:var(--cue);min-height:20px;margin:4px 0}
 .bl{grid-column:1/-1;margin:8px 0 6px;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#e8b449}
-.avatar{display:grid;justify-items:center;gap:6px;margin-bottom:12px}.avatar img{height:220px;max-width:100%;object-fit:contain;border-radius:16px;animation:entra .7s ease both,flutua 3.5s ease-in-out .7s infinite;filter:drop-shadow(0 0 14px #e8b44966)}
+.avatar{display:grid;justify-items:center;gap:6px;margin-bottom:12px}.clip{height:250px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent);mask-image:linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent)}.clip video{height:100%;display:block;max-width:100%}
+.avatar img{height:220px;max-width:100%;object-fit:contain;border-radius:16px;animation:entra .7s ease both,flutua 3.5s ease-in-out .7s infinite;filter:drop-shadow(0 0 14px #e8b44966)}
 @keyframes entra{from{opacity:0;transform:translateY(30px) scale(.9)}}@keyframes flutua{50%{transform:translateY(-8px) scale(1.02)}}
 @media(prefers-reduced-motion:reduce){.avatar img{animation:none}}
 
@@ -186,7 +187,8 @@ function render(){arrange();document.querySelectorAll("nav button").forEach(b=>b
  if(view==="stage"){v.innerHTML=avatarImg()+bar+(ts?`<div class="row box"><span class="name">Tom de <b>${esc(ts.name)}</b></span><button data-a="down1">− Baixar</button><b>${tn>0?"+":""}${tn}</b><button data-a="up1">+ Subir</button><button data-a="tone0">Original</button></div>`:"")+(items.length?`<div class="pads">${items.map((it,i)=>{const x=song(it.songId);return head(it,items[i-1])+`<button class="pad ${x.id===cur&&(playing||loading)?"play":""} ${x.id===cueId?"cue":""}" data-pad="${x.id}"><small>${i+1} · ${x.id===cur&&playing?"tocando":x.id===cueId?"próxima":x.tracks.length+" canal(is)"}</small><b>${esc(x.name)}</b>${openPad===x.id?'<span class="act"><i data-a="restart">Reiniciar</i><i data-a="halt">Parar</i></span>':`<small>${it.after===null?"para no fim":"emenda em "+it.after+" s"}</small>`}</button>`}).join("")}</div><p class="mono">Um toque prepara a próxima. Dois toques tocam na hora.</p>`:`<div class="box">Sua lista está vazia. Adicione os áudios do VS com nomes como <b>Música (CLICK).mp3</b> e <b>Música (BAIXO).mp3</b>, ou um arquivo estéreo com click de um lado.<p><button data-a="demo">Carregar música de exemplo</button></p></div>`)}
  else if(view==="mix"){v.innerHTML=`<div class="row box"><button data-a="swap" class="${swap?"on":""}">Inverter L/R${swap?" (ligado)":""}</button><span class="mono">Fone da banda num lado, PA no outro</span></div>`+(s?s.tracks.map((t,i)=>`<div class="box"><div class="row"><b class="name">${esc(t.name)}</b><button data-a="mute" data-i="${i}" class="${t.mute?"on":""}">Mudo</button><button data-a="solo" data-i="${i}" class="${t.solo?"on":""}">Solo</button><select data-pan="${i}" aria-label="Saída"><option value="-1">Só esquerda</option><option value="0">Os dois lados</option><option value="1">Só direita</option></select></div><label>Volume<input type="range" min="0" max="1" step=".01" value="${t.vol}" data-k="vol" data-i="${i}"><span>${Math.round(t.vol*100)}</span></label><label>Ganho<input type="range" min="0" max="2" step=".05" value="${t.gain}" data-k="gain" data-i="${i}"><span>${t.gain.toFixed(1)}x</span></label></div>`).join(""):`<div class="box">Toque uma música no Palco para ajustar os canais dela.</div>`);
   if(s)v.querySelectorAll("[data-pan]").forEach(e=>e.value=s.tracks[e.dataset.pan].pan)}
- else v.innerHTML=setView(bar)}
+ else v.innerHTML=setView(bar);
+ startVideo()}
 async function listText(){const rows=[];let tot=0,i=0;for(const it of list().items){let d=0;try{d=Math.max(...(await load(it.songId)).map(b=>b.duration))}catch(e){}if(it.songId!==cur&&it.songId!==cueId)delete buffers[it.songId];tot+=d;if(it.block&&rows.block!==it.block)rows.push("","["+(rows.block=it.block)+"]");rows.push(`${++i}. ${song(it.songId).name}  ${fmt(d)}`)}return [list().name,"",...rows,"","Total: "+fmt(tot)]}
 function pdf(lines){const clean=s=>[...s].map(c=>c.charCodeAt(0)>255?"?":c).join("").replace(/[\\()]/g,"\\$&"),pages=[];for(let i=0;i<lines.length;i+=45)pages.push(lines.slice(i,i+45));
  const objs=["<</Type/Catalog/Pages 2 0 R>>",`<</Type/Pages/Count ${pages.length}/Kids[${pages.map((_,i)=>(4+i*2)+" 0 R").join(" ")}]>>`,"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>"];
@@ -201,12 +203,18 @@ const avatars={};let naming="new";
 function arrange(){const l=list(),b=l.blocks||(l.blocks=[]),rank=it=>{const i=b.indexOf(it.block);return i<0?b.length:i};l.items.sort((x,y)=>rank(x)-rank(y))}
 const inBlock=it=>list().items.filter(x=>(x.block||"")===(it.block||""));
 const head=(it,prev)=>list().blocks.length&&(!prev||(prev.block||"")!==(it.block||""))?`<h2 class="bl">${esc(it.block||"Sem bloco")}</h2>`:"";
-const avatarImg=()=>avatars[listId]?`<div class="avatar"><img src="${avatars[listId]}" alt="Avatar do show"><b>${esc(list().name)}</b></div>`:"";
+const videos={},VIDEOS={social:"Social",universitario:"Sertanejo universitário",show:"Show (colete preto)",trio:"Os três juntos"};
+function avatarImg(){const l=list(),v=l.av;
+ if(VIDEOS[v])return `<div class="avatar"><div class="clip ${v}"><video data-v3d="${v}" muted loop playsinline autoplay></video></div><b>${esc(l.name)}</b></div>`;
+ return avatars[listId]?`<div class="avatar"><img src="${avatars[listId]}" alt="Avatar do show"><b>${esc(l.name)}</b></div>`:""}
+/* o vídeo é lido inteiro antes, para funcionar também sem internet */
+function startVideo(){const e=$("video[data-v3d]");if(!e)return;const n=e.dataset.v3d;e.muted=true;
+ (videos[n]||(videos[n]=fetch("av-"+n+".mp4").then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>URL.createObjectURL(b)).catch(x=>{delete videos[n];throw x}))).then(u=>{if(e.isConnected){e.src=u;e.play().catch(()=>{})}}).catch(()=>{})}
 function setAvatar(id,blob){if(avatars[id])URL.revokeObjectURL(avatars[id]);if(blob)avatars[id]=URL.createObjectURL(blob);else delete avatars[id]}
 function setView(bar){const l=list(),items=l.items,others=lists.filter(x=>x.id!==listId);
  return bar+`<div class="row box"><button data-a="new">Novo show</button><button data-a="rename">Renomear</button><button data-a="copy">Copiar lista</button><button data-a="pdf">Baixar PDF</button></div>
  <div class="box" id="newbox" hidden><div class="row"><input type="text" id="newname" placeholder="Nome do show" class="name"><button data-a="create">Salvar</button></div></div>
- <div class="row box"><span class="name">Avatar deste show</span><button data-a="av">Escolher imagem</button><button data-a="av0">Tirar</button></div>
+ <div class="row box"><span class="name">Avatar deste show</span><select id="avsel" aria-label="Avatar"><option value="">Nenhum</option>${Object.entries(VIDEOS).map(([k,n])=>`<option value="${k}" ${l.av===k?"selected":""}>${n}</option>`).join("")}${avatars[listId]?`<option value="img" ${l.av?"":"selected"}>Minha imagem</option>`:""}</select><button data-a="av">Outra imagem</button></div>
  <div class="row box"><span class="name">Papel de parede</span><button data-a="wall">Escolher foto</button><button data-a="wall0">Padrão</button></div>`+
  (others.length?`<div class="row box"><select id="from" class="name" aria-label="Copiar de outro show">${others.map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join("")}</select><button data-a="import">Copiar músicas dele</button></div>`:"")+
  `<div class="box"><div class="row"><input type="text" id="blockname" placeholder="Novo bloco: Modão, Pop…" class="name"><button data-a="mkblock">Criar bloco</button></div>${l.blocks.map((b,i)=>`<div class="row" style="margin-top:8px"><span class="name">${esc(b)}</span><button data-a="bup" data-i="${i}" aria-label="Subir bloco">▲</button><button data-a="bdown" data-i="${i}" aria-label="Descer bloco">▼</button><button data-a="bdel" data-i="${i}">Apagar</button></div>`).join("")}</div>`+
@@ -225,7 +233,8 @@ document.addEventListener("click",async e=>{const nav=e.target.closest("[data-v]
   if(a==="swap"){swap=!swap;route()}
   if(a==="mute"||a==="solo"){s.tracks[i][a]=!s.tracks[i][a];mixGains();save("songs",s)}
   if(a==="new"||a==="rename"){naming=a;$("#newbox").hidden=false;$("#newname").value=a==="rename"?list().name:"";return $("#newname").focus()}
-  if(a==="av")return $("#avatar").click();if(a==="av0"){setAvatar(listId,null);save("meta",false,"av_"+listId)}
+  if(a==="av")return $("#avatar").click();
+  
   if(a==="mkblock"){const n=$("#blockname").value.trim();if(!n)return;if(!list().blocks.includes(n))list().blocks.push(n)}
   if(a==="bup"||a==="bdown"){const b=list().blocks,j=i+(a==="bup"?-1:1);if(b[j]!==undefined)[b[i],b[j]]=[b[j],b[i]]}
   if(a==="bdel"){const n=list().blocks.splice(i,1)[0];items.forEach(x=>{if(x.block===n)delete x.block})}
@@ -244,9 +253,10 @@ document.addEventListener("click",async e=>{const nav=e.target.closest("[data-v]
 document.addEventListener("input",e=>{const k=e.target.dataset.k;if(!k)return;const s=song(cur),t=s.tracks[e.target.dataset.i];t[k]=+e.target.value;e.target.nextElementSibling.textContent=k==="vol"?Math.round(t.vol*100):t.gain.toFixed(1)+"x";mixGains()});
 document.addEventListener("change",e=>{const t=e.target,s=song(cur);
  if(t.id==="photo"){const f=t.files[0];t.value="";if(!f)return;createImageBitmap(f).then(im=>{const k=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*k;c.height=im.height*k;c.getContext("2d").drawImage(im,0,0,c.width,c.height);c.toBlob(b=>{setWall(b);save("meta",b,"wall");msg("Papel de parede trocado.")},"image/jpeg",.85)}).catch(()=>msg("Não consegui abrir essa imagem."));return}
- if(t.id==="avatar"){const f=t.files[0],id=listId;t.value="";if(!f)return;createImageBitmap(f).then(im=>{const k=Math.min(1,900/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*k;c.height=im.height*k;c.getContext("2d").drawImage(im,0,0,c.width,c.height);c.toBlob(b=>{setAvatar(id,b);save("meta",b,"av_"+id);render()},"image/png")}).catch(()=>msg("Não consegui abrir essa imagem."));return}
+ if(t.id==="avatar"){const f=t.files[0],id=listId;t.value="";if(!f)return;createImageBitmap(f).then(im=>{const k=Math.min(1,900/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*k;c.height=im.height*k;c.getContext("2d").drawImage(im,0,0,c.width,c.height);c.toBlob(b=>{setAvatar(id,b);save("meta",b,"av_"+id);const l=lists.find(x=>x.id===id);delete l.av;saveMeta();render()},"image/png")}).catch(()=>msg("Não consegui abrir essa imagem."));return}
  if(t.dataset.block!==undefined){const l=list(),it=l.items.splice(t.dataset.block,1)[0];it.block=t.value||undefined;l.items.push(it);saveMeta();return render()}
  if(t.dataset.pos!==undefined){const l=list(),it=l.items[t.dataset.pos],g=inBlock(it),target=l.items.indexOf(g[+t.value]);l.items.splice(t.dataset.pos,1);l.items.splice(target,0,it);saveMeta();return render()}
+ if(t.id==="avsel"){const l=list();if(t.value==="img")delete l.av;else{l.av=t.value||undefined;if(!t.value){setAvatar(listId,null);save("meta",false,"av_"+listId)}}saveMeta();view="stage";return render()}
  if(t.id==="files"){importFiles([...t.files]);t.value="";return}
  if(t.id==="lsel"){listId=t.value;cueId=null;cancelPause();saveMeta();return render()}
  if(t.dataset.after!==undefined){list().items[t.dataset.after].after=t.value==="null"?null:+t.value;return saveMeta()}
