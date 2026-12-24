@@ -33,7 +33,8 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(this, "Android");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                return !r.getUrl().toString().startsWith(HOME);
+                String u=r.getUrl().toString();
+                return !(u.startsWith(HOME)||u.startsWith("https://accounts.google.com/"));
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame())
