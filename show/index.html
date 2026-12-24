@@ -54,6 +54,7 @@ footer{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:
 @keyframes flutua3d{0%,100%{transform:translateY(0) rotateY(-16deg)}50%{transform:translateY(-14px) rotateY(16deg)}}
 @keyframes sombra{50%{transform:scale(.7);opacity:.6}}
 .stage figure{cursor:pointer;-webkit-tap-highlight-color:transparent}.stage .reacting img{animation:none}
+.ver{font:600 10px system-ui;color:#93a3bd;align-self:flex-end}
 .balao{position:absolute;top:-34px;z-index:2;left:50%;transform:translateX(-50%);white-space:nowrap;background:#fff;color:#111;font-weight:700;border-radius:14px;padding:6px 12px;animation:surge .3s ease}
 .stage .oi:not(:has(img[src^="blob"])) img{animation:cumprimenta 2s ease}
 .stage .bravo img{animation:bravo .25s linear 8;filter:drop-shadow(0 0 18px #ff2d3c) saturate(1.5)}
@@ -79,7 +80,7 @@ html{background:#0b0e15}body{background:transparent}
 <body>
 <div id="wall" aria-hidden="true"></div>
 <div id="app">
-<header><h1 class="logo" aria-label="OCA STÚDIO"><svg viewBox="0 0 48 52" width="42" height="46" aria-hidden="true"><defs><linearGradient id="ouro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe7a3"/><stop offset=".5" stop-color="#e8b449"/><stop offset="1" stop-color="#b9822a"/></linearGradient></defs><path d="M24 50C17 46 3 27 3 15C3 6 12 2 24 2S45 6 45 15C45 27 31 46 24 50Z" fill="#05070b" stroke="url(#ouro)" stroke-width="2.5"/><g stroke="url(#ouro)" stroke-width="3" stroke-linecap="round"><path d="M12 15v5M17 11v13M22 7v20M27 13v11M32 10v16M37 14v6"/></g></svg><span><b>OCA</b><small>STÚDIO</small></span></h1><div class="row"><span class="mono">Show <b id="clock">0:00:00</b></span><button id="clockReset">Zerar</button></div></header>
+<header><h1 class="logo" aria-label="OCA STÚDIO"><svg viewBox="0 0 48 52" width="42" height="46" aria-hidden="true"><defs><linearGradient id="ouro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe7a3"/><stop offset=".5" stop-color="#e8b449"/><stop offset="1" stop-color="#b9822a"/></linearGradient></defs><path d="M24 50C17 46 3 27 3 15C3 6 12 2 24 2S45 6 45 15C45 27 31 46 24 50Z" fill="#05070b" stroke="url(#ouro)" stroke-width="2.5"/><g stroke="url(#ouro)" stroke-width="3" stroke-linecap="round"><path d="M12 15v5M17 11v13M22 7v20M27 13v11M32 10v16M37 14v6"/></g></svg><span><b>OCA</b><small>STÚDIO</small></span><em class="ver">v7</em></h1><div class="row"><span class="mono">Show <b id="clock">0:00:00</b></span><button id="clockReset">Zerar</button></div></header>
 <nav><button data-v="stage">Palco</button><button data-v="mix">Canais</button><button data-v="set">Repertório</button></nav>
 <div id="msg" role="status"></div>
 <div class="box" id="namebox" hidden><p>Adicione todas as faixas desta música, digite o nome e toque em Criar música.</p><p id="picked" class="mono"></p><p><button id="more">+ Adicionar outra faixa</button></p><div class="row"><input type="text" id="songname" class="name" aria-label="Nome da música"><button id="createSong">Criar música</button><button id="cancelSong">Cancelar</button></div></div>
@@ -305,6 +306,8 @@ setInterval(()=>{if(showStart){const s=(Date.now()-showStart)/1000|0;$("#clock")
  lists.forEach(l=>l.items=l.items.filter(i=>song(i.songId)));setMaster(master);render()})();
 </script>
 
-<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js")</script>
+<script>if("serviceWorker" in navigator){const had=!!navigator.serviceWorker.controller,t0=Date.now();
+ navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!playing&&Date.now()-t0<20000)location.reload()});
+ navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{})}</script>
 </body>
 </html>
