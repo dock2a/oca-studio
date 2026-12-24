@@ -223,8 +223,7 @@ async function importDrive(){
    msg("Baixando "+(i+1)+" de "+total+": "+name+" ("+artist+")");
    const files=(await driveList("'"+folder.id+"' in parents and trashed=false")).filter(f=>/\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i.test(f.name)&&!f.name.startsWith("._")).slice(0,16);
    if(!files.length){skipped++;continue}
-   const tracks=[];
-   for(const f of files){const c=f.name.replace(/\.[^.]+$/,"");tracks.push({name:c,blob:await driveDownload(f.id),vol:.8,gain:1,mute:false,solo:false,pan:/[ _-]L$/i.test(c)?-1:/[ _-]R$/i.test(c)?1:0})}
+   const tracks=await Promise.all(files.map(async f=>{const c=f.name.replace(/\.[^.]+$/,"");return{name:c,blob:await driveDownload(f.id),vol:.8,gain:1,mute:false,solo:false,pan:/[ _-]L$/i.test(c)?-1:/[ _-]R$/i.test(c)?1:0}}));
    const s={id:uid(),name,artist,tracks};await stored(s);songs.push(s);added++;
   }
   render();view="lib";msg(added+" música(s) baixada(s) do Drive para a Lista de músicas."+(skipped?" "+skipped+" já estavam no app ou vazias.":""));
