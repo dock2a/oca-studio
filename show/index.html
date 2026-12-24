@@ -43,6 +43,11 @@ footer{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:
 #knob i{position:absolute;inset:0;pointer-events:none}#knob i:after{content:"";position:absolute;left:calc(50% - 3px);top:5px;width:6px;height:18px;border-radius:3px;background:var(--cue)}
 #knob span{position:absolute;inset:0;display:grid;place-items:center;font-size:13px}
 #msg{color:var(--cue);min-height:20px;margin:4px 0}
+.bl{grid-column:1/-1;margin:8px 0 6px;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#e8b449}
+.avatar{display:grid;justify-items:center;gap:6px;margin-bottom:12px}.avatar img{height:220px;max-width:100%;object-fit:contain;border-radius:16px;animation:entra .7s ease both,flutua 3.5s ease-in-out .7s infinite;filter:drop-shadow(0 0 14px #e8b44966)}
+@keyframes entra{from{opacity:0;transform:translateY(30px) scale(.9)}}@keyframes flutua{50%{transform:translateY(-8px) scale(1.02)}}
+@media(prefers-reduced-motion:reduce){.avatar img{animation:none}}
+
 #intro{position:fixed;inset:0;z-index:20;background:#08090d;display:grid;place-content:center;justify-items:center;gap:28px;cursor:pointer;animation:sai .8s ease 6.2s forwards}
 #intro svg{width:min(72vw,300px);overflow:visible}#intro small{color:#8a93a6}
 #intro .line{fill:none;stroke:url(#ouro2);stroke-width:10;stroke-dasharray:1;animation:traco 2.6s ease-in-out both;filter:drop-shadow(0 0 10px #e8b449)}
@@ -66,6 +71,7 @@ html{background:#0b0e15}body{background:transparent}
 <div id="msg" role="status"></div>
 <div class="box" id="namebox" hidden><p>Adicione todas as faixas desta música, digite o nome e toque em Criar música.</p><p id="picked" class="mono"></p><p><button id="more">+ Adicionar outra faixa</button></p><div class="row"><input type="text" id="songname" class="name" aria-label="Nome da música"><button id="createSong">Criar música</button><button id="cancelSong">Cancelar</button></div></div>
 <main id="view"></main>
+<input id="avatar" type="file" accept="image/*" hidden>
 <input id="photo" type="file" accept="image/*" hidden>
 <input id="files" type="file" accept="audio/*,.zip,application/zip" multiple hidden>
 </div>
@@ -117,12 +123,14 @@ async function unpack(p){const parts=[];let err=null;const dec=new AudioDecoder(
  const cfg={codec:"opus",sampleRate:48000,numberOfChannels:p.ch};if(p.desc)cfg.description=p.desc;dec.configure(cfg);for(const c of p.chunks)dec.decode(new EncodedAudioChunk({type:"key",timestamp:c.t,duration:c.d,data:c.u}));await dec.flush();dec.close();if(err)throw err;
  const n=Math.round(p.sec*48000),b=ac.createBuffer(p.ch,n,48000);for(let c=0;c<p.ch;c++){const y=b.getChannelData(c);let o=0;for(const d of parts){const x=d[c]||d[0];if(o<n)y.set(x.subarray(0,n-o),o);o+=x.length}}return b}
 let queue=Promise.resolve();
-function load(id){const run=queue.then(async()=>{if(buffers[id])return buffers[id];const s=song(id),a=audio(),tone=s.tone||0,r=[],kept=s.cache&&s.cache.tone===tone?s.cache.tracks:null,fresh=[];let i=0,made=false;
-  for(const t of s.tracks){const k=i++,move=tone&&!noTone.test(t.name);let b=null;if(move&&kept&&kept[k])try{b=await unpack(kept[k]);fresh[k]=kept[k]}catch(e){}
-   if(!b){b=await a.decodeAudioData(await t.blob.arrayBuffer());if(move){msg("Mudando o tom: faixa "+i+" de "+s.tracks.length+"…");b=await shift(b,tone);fresh[k]=await pack(b);made=true}}r.push(b)}
-  if(tone!==(s.tone||0))return load.again;
-  if(made){const ok=s.tracks.every((t,k)=>noTone.test(t.name)||fresh[k]);if(ok){s.cache={tone,tracks:fresh};try{await stored(s);msg("Tom "+(tone>0?"+":"")+tone+" salvo nesta música.")}catch(e){delete s.cache;msg("Tom pronto, mas não consegui salvar. O celular pode estar sem espaço.")}}else msg("Tom pronto, mas este navegador não deixou salvar o áudio.")}
-  return buffers[id]=r});queue=run.catch(()=>{});return run.then(r=>r===load.again?load(id):r)}
+function load(id){const run=queue.then(async()=>{if(buffers[id])return buffers[id];const s=song(id),a=audio(),tone=s.tone||0,kept=s.cache&&s.cache.tone===tone?s.cache.tracks:null,fresh=[];let done=0,made=false;
+  const moves=t=>tone&&!noTone.test(t.name);msg("Carregando 0 de "+s.tracks.length+" faixas…");
+  const r=await Promise.all(s.tracks.map(async(t,k)=>{let b=null,ready=false;if(moves(t)&&kept&&kept[k])try{b=await unpack(kept[k]);fresh[k]=kept[k];ready=true}catch(e){}
+   if(!b)b=await a.decodeAudioData(await t.blob.arrayBuffer());msg("Carregando "+(++done)+" de "+s.tracks.length+" faixas…");return{b,ready}}));
+  for(let k=0;k<r.length;k++){const t=s.tracks[k];if(moves(t)&&!r[k].ready){msg("Mudando o tom: faixa "+(k+1)+" de "+r.length+"…");r[k].b=await shift(r[k].b,tone);fresh[k]=await pack(r[k].b);made=true}}
+  if(tone!==(s.tone||0))return load.again;msg("");
+  if(made){const ok=s.tracks.every((t,k)=>noTone.test(t.name)||fresh[k]);if(ok){s.cache={tone,tracks:fresh};try{await stored(s);msg("Tom "+(tone>0?"+":"")+tone+" salvo nesta música.")}catch(e){delete s.cache;msg("Tom pronto, mas não consegui salvar. O celular pode estar sem espaço.")}}else msg("Tom pronto, mas não consegui salvar o áudio.")}
+  return buffers[id]=r.map(x=>x.b)});queue=run.catch(()=>{});return run.then(r=>r===load.again?load(id):r)}
 let toneTimer;
 function changeTone(d){const id=cueId||cur,s=song(id);if(!s)return msg("Toque em uma música primeiro.");if(playing&&id===cur)return msg("Pare a música para mudar o tom.");
  s.tone=d?Math.max(-6,Math.min(6,(s.tone||0)+d)):0;delete buffers[id];if(!s.tone)delete s.cache;save("songs",s);render();clearTimeout(toneTimer);toneTimer=setTimeout(()=>load(id).catch(()=>msg("Não consegui mudar o tom. Pode ser falta de memória.")),900)}
@@ -170,17 +178,16 @@ function demo(){const sin=(f,t)=>Math.sin(2*Math.PI*f*t),root=t=>[110,146.83,164
  const tr=(name,fn,pan)=>({name,blob:wav(24,fn),vol:.8,gain:1,mute:false,solo:false,pan});
  addSong({id:uid(),name:"Exemplo de teste",tracks:[tr("CLICK",t=>(t%.5)<.03?sin((t%2)<.5?1600:1000,t)*.5:0,-1),tr("BAIXO",t=>sin(root(t)/2,t)*.35*Math.exp(-(t%.5)*3),1),tr("TECLADO",t=>(sin(root(t)*2,t)+sin(root(t)*2.52,t)+sin(root(t)*3,t))*.08,1)]});saveMeta();render()}
 /* telas */
-function render(){document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===view));
+function render(){arrange();document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===view));
  const s=song(cur);$("#now").textContent=s?s.name:"Nenhuma música";$("#playBtn").textContent=loading?"Carregando…":playing?"Pausar":"Tocar";
  const v=$("#view"),items=list().items;
- const bar=`<div class="row box"><select id="lsel" aria-label="Lista">${lists.map(l=>`<option value="${l.id}" ${l.id===listId?"selected":""}>${esc(l.name)}</option>`).join("")}</select><button data-a="add">Adicionar músicas</button></div>`;
+ const bar=`<div class="row box"><select id="lsel" aria-label="Show">${lists.map(l=>`<option value="${l.id}" ${l.id===listId?"selected":""}>${esc(l.name)}</option>`).join("")}</select><button data-a="add">Adicionar músicas</button></div>`;
  const ts=song(cueId||cur),tn=ts&&ts.tone||0;
- if(view==="stage"){v.innerHTML=bar+(ts?`<div class="row box"><span class="name">Tom de <b>${esc(ts.name)}</b></span><button data-a="down1">− Baixar</button><b>${tn>0?"+":""}${tn}</b><button data-a="up1">+ Subir</button><button data-a="tone0">Original</button></div>`:"")+(items.length?`<div class="pads">${items.map((it,i)=>{const x=song(it.songId);return `<button class="pad ${x.id===cur&&(playing||loading)?"play":""} ${x.id===cueId?"cue":""}" data-pad="${x.id}"><small>${i+1} · ${x.id===cur&&playing?"tocando":x.id===cueId?"próxima":x.tracks.length+" canal(is)"}</small><b>${esc(x.name)}</b>${openPad===x.id?'<span class="act"><i data-a="restart">Reiniciar</i><i data-a="halt">Parar</i></span>':`<small>${it.after===null?"para no fim":"emenda em "+it.after+" s"}</small>`}</button>`}).join("")}</div><p class="mono">Um toque prepara a próxima. Dois toques tocam na hora.</p>`:`<div class="box">Sua lista está vazia. Adicione os áudios do VS com nomes como <b>Música (CLICK).mp3</b> e <b>Música (BAIXO).mp3</b>, ou um arquivo estéreo com click de um lado.<p><button data-a="demo">Carregar música de exemplo</button></p></div>`)}
+ if(view==="stage"){v.innerHTML=avatarImg()+bar+(ts?`<div class="row box"><span class="name">Tom de <b>${esc(ts.name)}</b></span><button data-a="down1">− Baixar</button><b>${tn>0?"+":""}${tn}</b><button data-a="up1">+ Subir</button><button data-a="tone0">Original</button></div>`:"")+(items.length?`<div class="pads">${items.map((it,i)=>{const x=song(it.songId);return head(it,items[i-1])+`<button class="pad ${x.id===cur&&(playing||loading)?"play":""} ${x.id===cueId?"cue":""}" data-pad="${x.id}"><small>${i+1} · ${x.id===cur&&playing?"tocando":x.id===cueId?"próxima":x.tracks.length+" canal(is)"}</small><b>${esc(x.name)}</b>${openPad===x.id?'<span class="act"><i data-a="restart">Reiniciar</i><i data-a="halt">Parar</i></span>':`<small>${it.after===null?"para no fim":"emenda em "+it.after+" s"}</small>`}</button>`}).join("")}</div><p class="mono">Um toque prepara a próxima. Dois toques tocam na hora.</p>`:`<div class="box">Sua lista está vazia. Adicione os áudios do VS com nomes como <b>Música (CLICK).mp3</b> e <b>Música (BAIXO).mp3</b>, ou um arquivo estéreo com click de um lado.<p><button data-a="demo">Carregar música de exemplo</button></p></div>`)}
  else if(view==="mix"){v.innerHTML=`<div class="row box"><button data-a="swap" class="${swap?"on":""}">Inverter L/R${swap?" (ligado)":""}</button><span class="mono">Fone da banda num lado, PA no outro</span></div>`+(s?s.tracks.map((t,i)=>`<div class="box"><div class="row"><b class="name">${esc(t.name)}</b><button data-a="mute" data-i="${i}" class="${t.mute?"on":""}">Mudo</button><button data-a="solo" data-i="${i}" class="${t.solo?"on":""}">Solo</button><select data-pan="${i}" aria-label="Saída"><option value="-1">Só esquerda</option><option value="0">Os dois lados</option><option value="1">Só direita</option></select></div><label>Volume<input type="range" min="0" max="1" step=".01" value="${t.vol}" data-k="vol" data-i="${i}"><span>${Math.round(t.vol*100)}</span></label><label>Ganho<input type="range" min="0" max="2" step=".05" value="${t.gain}" data-k="gain" data-i="${i}"><span>${t.gain.toFixed(1)}x</span></label></div>`).join(""):`<div class="box">Toque uma música no Palco para ajustar os canais dela.</div>`);
   if(s)v.querySelectorAll("[data-pan]").forEach(e=>e.value=s.tracks[e.dataset.pan].pan)}
- else{v.innerHTML=bar+`<div class="row box"><span class="name">Papel de parede</span><button data-a="wall">Escolher foto</button><button data-a="wall0">Padrão</button></div><div class="row box"><button data-a="new">Nova lista</button><button data-a="copy">Copiar lista</button>${window.claude?"":'<button data-a="pdf">Baixar PDF</button>'}</div><div class="box" id="newbox" hidden><div class="row"><input type="text" id="newname" placeholder="Nome da lista" class="name"><button data-a="create">Criar</button></div></div>`+items.map((it,i)=>`<div class="box"><div class="row"><b class="name">${i+1}. ${esc(song(it.songId).name)}</b><button data-a="up" data-i="${i}" aria-label="Subir">▲</button><button data-a="down" data-i="${i}" aria-label="Descer">▼</button><button data-a="del" data-i="${i}">Tirar</button></div><div class="row" style="margin-top:8px"><span class="mono">No fim:</span><select data-after="${i}">${[null,0,5,10,30,60,120].map(n=>`<option value="${n}" ${it.after===n?"selected":""}>${n===null?"parar e esperar":n===0?"emendar direto":"próxima após "+n+" s"}</option>`).join("")}</select></div></div>`).join("")+
-  songs.filter(x=>!items.some(i=>i.songId===x.id)).map(x=>`<div class="box row"><span class="name">${esc(x.name)}</span><button data-a="put" data-id="${x.id}">Pôr na lista</button></div>`).join("")}}
-async function listText(){const rows=[];let tot=0,i=0;for(const it of list().items){let d=0;try{d=Math.max(...(await load(it.songId)).map(b=>b.duration))}catch(e){}if(it.songId!==cur&&it.songId!==cueId)delete buffers[it.songId];tot+=d;rows.push(`${++i}. ${song(it.songId).name}  ${fmt(d)}`)}return [list().name,"",...rows,"","Total: "+fmt(tot)]}
+ else v.innerHTML=setView(bar)}
+async function listText(){const rows=[];let tot=0,i=0;for(const it of list().items){let d=0;try{d=Math.max(...(await load(it.songId)).map(b=>b.duration))}catch(e){}if(it.songId!==cur&&it.songId!==cueId)delete buffers[it.songId];tot+=d;if(it.block&&rows.block!==it.block)rows.push("","["+(rows.block=it.block)+"]");rows.push(`${++i}. ${song(it.songId).name}  ${fmt(d)}`)}return [list().name,"",...rows,"","Total: "+fmt(tot)]}
 function pdf(lines){const clean=s=>[...s].map(c=>c.charCodeAt(0)>255?"?":c).join("").replace(/[\\()]/g,"\\$&"),pages=[];for(let i=0;i<lines.length;i+=45)pages.push(lines.slice(i,i+45));
  const objs=["<</Type/Catalog/Pages 2 0 R>>",`<</Type/Pages/Count ${pages.length}/Kids[${pages.map((_,i)=>(4+i*2)+" 0 R").join(" ")}]>>`,"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>"];
  pages.forEach((p,i)=>{const c="BT /F1 14 Tf 50 790 Td 16 TL "+p.map(l=>`(${clean(l)}) Tj T*`).join(" ")+" ET";objs.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 3 0 R>>>>/Contents ${5+i*2} 0 R>>`,`<</Length ${c.length}>>stream\n${c}\nendstream`)});
@@ -189,6 +196,23 @@ function pdf(lines){const clean=s=>[...s].map(c=>c.charCodeAt(0)>255?"?":c).join
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([Uint8Array.from(d,c=>c.charCodeAt(0))],{type:"application/pdf"}));a.download="repertorio.pdf";a.click()}
 let wallUrl;
 function setWall(b){const w=$("#wall");if(wallUrl)URL.revokeObjectURL(wallUrl);wallUrl=b?URL.createObjectURL(b):null;w.classList.toggle("photo",!!b);b?w.style.setProperty("--photo",`url("${wallUrl}")`):w.style.removeProperty("--photo")}
+/* blocos e avatar */
+const avatars={};let naming="new";
+function arrange(){const l=list(),b=l.blocks||(l.blocks=[]),rank=it=>{const i=b.indexOf(it.block);return i<0?b.length:i};l.items.sort((x,y)=>rank(x)-rank(y))}
+const inBlock=it=>list().items.filter(x=>(x.block||"")===(it.block||""));
+const head=(it,prev)=>list().blocks.length&&(!prev||(prev.block||"")!==(it.block||""))?`<h2 class="bl">${esc(it.block||"Sem bloco")}</h2>`:"";
+const avatarImg=()=>avatars[listId]?`<div class="avatar"><img src="${avatars[listId]}" alt="Avatar do show"><b>${esc(list().name)}</b></div>`:"";
+function setAvatar(id,blob){if(avatars[id])URL.revokeObjectURL(avatars[id]);if(blob)avatars[id]=URL.createObjectURL(blob);else delete avatars[id]}
+function setView(bar){const l=list(),items=l.items,others=lists.filter(x=>x.id!==listId);
+ return bar+`<div class="row box"><button data-a="new">Novo show</button><button data-a="rename">Renomear</button><button data-a="copy">Copiar lista</button><button data-a="pdf">Baixar PDF</button></div>
+ <div class="box" id="newbox" hidden><div class="row"><input type="text" id="newname" placeholder="Nome do show" class="name"><button data-a="create">Salvar</button></div></div>
+ <div class="row box"><span class="name">Avatar deste show</span><button data-a="av">Escolher imagem</button><button data-a="av0">Tirar</button></div>
+ <div class="row box"><span class="name">Papel de parede</span><button data-a="wall">Escolher foto</button><button data-a="wall0">Padrão</button></div>`+
+ (others.length?`<div class="row box"><select id="from" class="name" aria-label="Copiar de outro show">${others.map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join("")}</select><button data-a="import">Copiar músicas dele</button></div>`:"")+
+ `<div class="box"><div class="row"><input type="text" id="blockname" placeholder="Novo bloco: Modão, Pop…" class="name"><button data-a="mkblock">Criar bloco</button></div>${l.blocks.map((b,i)=>`<div class="row" style="margin-top:8px"><span class="name">${esc(b)}</span><button data-a="bup" data-i="${i}" aria-label="Subir bloco">▲</button><button data-a="bdown" data-i="${i}" aria-label="Descer bloco">▼</button><button data-a="bdel" data-i="${i}">Apagar</button></div>`).join("")}</div>`+
+ items.map((it,i)=>{const g=inBlock(it),n=g.indexOf(it);return head(it,items[i-1])+`<div class="box"><div class="row"><b class="name">${i+1}. ${esc(song(it.songId).name)}</b><button data-a="up" data-i="${i}" aria-label="Subir">▲</button><button data-a="down" data-i="${i}" aria-label="Descer">▼</button><button data-a="del" data-i="${i}">Tirar</button></div>
+ <div class="row" style="margin-top:8px">${l.blocks.length?`<select data-block="${i}" aria-label="Bloco"><option value="">Sem bloco</option>${l.blocks.map(b=>`<option ${it.block===b?"selected":""}>${esc(b)}</option>`).join("")}</select>`:""}<select data-pos="${i}" aria-label="Posição">${g.map((_,k)=>`<option value="${k}" ${k===n?"selected":""}>Posição ${k+1}</option>`).join("")}</select><select data-after="${i}" aria-label="No fim">${[null,0,5,10,30,60,120].map(v=>`<option value="${v}" ${it.after===v?"selected":""}>${v===null?"no fim: parar":v===0?"emendar direto":"próxima em "+v+" s"}</option>`).join("")}</select></div></div>`}).join("")+
+ songs.filter(x=>!items.some(i=>i.songId===x.id)).map(x=>`<div class="box row"><span class="name">${esc(x.name)}</span><button data-a="put" data-id="${x.id}">Pôr neste show</button></div>`).join("")}
 /* eventos */
 let lastTap={id:null,t:0};
 document.addEventListener("click",async e=>{const nav=e.target.closest("[data-v]");if(nav){view=nav.dataset.v;return render()}
@@ -200,8 +224,13 @@ document.addEventListener("click",async e=>{const nav=e.target.closest("[data-v]
   if(a==="down1")return changeTone(-1);if(a==="up1")return changeTone(1);if(a==="tone0")return changeTone(0);
   if(a==="swap"){swap=!swap;route()}
   if(a==="mute"||a==="solo"){s.tracks[i][a]=!s.tracks[i][a];mixGains();save("songs",s)}
-  if(a==="new"){$("#newbox").hidden=false;return $("#newname").focus()}
-  if(a==="create"){const n=$("#newname").value.trim();if(!n)return;const l={id:uid(),name:n,items:[]};lists.push(l);listId=l.id;cueId=null}
+  if(a==="new"||a==="rename"){naming=a;$("#newbox").hidden=false;$("#newname").value=a==="rename"?list().name:"";return $("#newname").focus()}
+  if(a==="av")return $("#avatar").click();if(a==="av0"){setAvatar(listId,null);save("meta",false,"av_"+listId)}
+  if(a==="mkblock"){const n=$("#blockname").value.trim();if(!n)return;if(!list().blocks.includes(n))list().blocks.push(n)}
+  if(a==="bup"||a==="bdown"){const b=list().blocks,j=i+(a==="bup"?-1:1);if(b[j]!==undefined)[b[i],b[j]]=[b[j],b[i]]}
+  if(a==="bdel"){const n=list().blocks.splice(i,1)[0];items.forEach(x=>{if(x.block===n)delete x.block})}
+  if(a==="import"){const src=lists.find(x=>x.id===$("#from").value),l=list();let n=0;for(const x of src.items)if(!l.items.some(y=>y.songId===x.songId)){if(x.block&&!l.blocks.includes(x.block))l.blocks.push(x.block);l.items.push({...x});n++}msg(n+" música(s) copiada(s).")}
+  if(a==="create"){const n=$("#newname").value.trim();if(!n)return;if(naming==="rename"){list().name=n;saveMeta();return render()}const l={id:uid(),name:n,items:[]};lists.push(l);listId=l.id;cueId=null}
   if(a==="up"&&i>0)[items[i-1],items[i]]=[items[i],items[i-1]];
   if(a==="down"&&i<items.length-1)[items[i+1],items[i]]=[items[i],items[i+1]];
   if(a==="del"){if(items[i].songId===cueId){cueId=null;cancelPause()}items.splice(i,1)}
@@ -215,6 +244,9 @@ document.addEventListener("click",async e=>{const nav=e.target.closest("[data-v]
 document.addEventListener("input",e=>{const k=e.target.dataset.k;if(!k)return;const s=song(cur),t=s.tracks[e.target.dataset.i];t[k]=+e.target.value;e.target.nextElementSibling.textContent=k==="vol"?Math.round(t.vol*100):t.gain.toFixed(1)+"x";mixGains()});
 document.addEventListener("change",e=>{const t=e.target,s=song(cur);
  if(t.id==="photo"){const f=t.files[0];t.value="";if(!f)return;createImageBitmap(f).then(im=>{const k=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*k;c.height=im.height*k;c.getContext("2d").drawImage(im,0,0,c.width,c.height);c.toBlob(b=>{setWall(b);save("meta",b,"wall");msg("Papel de parede trocado.")},"image/jpeg",.85)}).catch(()=>msg("Não consegui abrir essa imagem."));return}
+ if(t.id==="avatar"){const f=t.files[0],id=listId;t.value="";if(!f)return;createImageBitmap(f).then(im=>{const k=Math.min(1,900/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*k;c.height=im.height*k;c.getContext("2d").drawImage(im,0,0,c.width,c.height);c.toBlob(b=>{setAvatar(id,b);save("meta",b,"av_"+id);render()},"image/png")}).catch(()=>msg("Não consegui abrir essa imagem."));return}
+ if(t.dataset.block!==undefined){const l=list(),it=l.items.splice(t.dataset.block,1)[0];it.block=t.value||undefined;l.items.push(it);saveMeta();return render()}
+ if(t.dataset.pos!==undefined){const l=list(),it=l.items[t.dataset.pos],g=inBlock(it),target=l.items.indexOf(g[+t.value]);l.items.splice(t.dataset.pos,1);l.items.splice(target,0,it);saveMeta();return render()}
  if(t.id==="files"){importFiles([...t.files]);t.value="";return}
  if(t.id==="lsel"){listId=t.value;cueId=null;cancelPause();saveMeta();return render()}
  if(t.dataset.after!==undefined){list().items[t.dataset.after].after=t.value==="null"?null:+t.value;return saveMeta()}
@@ -241,6 +273,7 @@ setInterval(()=>{if(showStart){const s=(Date.now()-showStart)/1000|0;$("#clock")
  const d=cur?dur():0,p=cur&&d?pos():0;$("#time").textContent=fmt(p)+" / "+fmt(d);if(!seeking)$("#seek").value=d?p/d*1000:0;if(playing&&ac.currentTime-startAt>=d)ended()},200);
 (async()=>{let st;try{db=await open();songs=await req(db.transaction("songs").objectStore("songs").getAll());st=await req(db.transaction("meta").objectStore("meta").get("state"))}catch(e){msg("Este navegador não deixou salvar: as músicas somem ao fechar.")}
  try{const w=await req(db.transaction("meta").objectStore("meta").get("wall"));if(w)setWall(w)}catch(e){}
+ if(st)for(const l of st.lists)try{const b=await req(db.transaction("meta").objectStore("meta").get("av_"+l.id));if(b)setAvatar(l.id,b)}catch(e){}
  if(st){({lists,listId,master,swap}=st)}else{lists=[{id:"show",name:"Meu show",items:[]}];listId="show"}
  navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{});
  lists.forEach(l=>l.items=l.items.filter(i=>song(i.songId)));setMaster(master);render()})();
