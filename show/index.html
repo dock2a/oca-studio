@@ -80,7 +80,7 @@ html{background:#0b0e15}body{background:transparent}
 <body>
 <div id="wall" aria-hidden="true"></div>
 <div id="app">
-<header><h1 class="logo" aria-label="OCA STÚDIO"><svg viewBox="0 0 48 52" width="42" height="46" aria-hidden="true"><defs><linearGradient id="ouro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe7a3"/><stop offset=".5" stop-color="#e8b449"/><stop offset="1" stop-color="#b9822a"/></linearGradient></defs><path d="M24 50C17 46 3 27 3 15C3 6 12 2 24 2S45 6 45 15C45 27 31 46 24 50Z" fill="#05070b" stroke="url(#ouro)" stroke-width="2.5"/><g stroke="url(#ouro)" stroke-width="3" stroke-linecap="round"><path d="M12 15v5M17 11v13M22 7v20M27 13v11M32 10v16M37 14v6"/></g></svg><span><b>OCA</b><small>STÚDIO</small></span><em class="ver">v11</em></h1><div class="row"><span class="mono">Show <b id="clock">0:00:00</b></span><button id="clockReset">Zerar</button></div></header>
+<header><h1 class="logo" aria-label="OCA STÚDIO"><svg viewBox="0 0 48 52" width="42" height="46" aria-hidden="true"><defs><linearGradient id="ouro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe7a3"/><stop offset=".5" stop-color="#e8b449"/><stop offset="1" stop-color="#b9822a"/></linearGradient></defs><path d="M24 50C17 46 3 27 3 15C3 6 12 2 24 2S45 6 45 15C45 27 31 46 24 50Z" fill="#05070b" stroke="url(#ouro)" stroke-width="2.5"/><g stroke="url(#ouro)" stroke-width="3" stroke-linecap="round"><path d="M12 15v5M17 11v13M22 7v20M27 13v11M32 10v16M37 14v6"/></g></svg><span><b>OCA</b><small>STÚDIO</small></span><em class="ver">v12</em></h1><div class="row"><span class="mono">Show <b id="clock">0:00:00</b></span><button id="clockReset">Zerar</button></div></header>
 <nav><button data-v="stage">Palco</button><button data-v="mix">Canais</button><button data-v="set">Repertório</button><button data-v="lib">Lista de músicas</button></nav>
 <div id="msg" role="status"></div>
 <div class="box" id="namebox" hidden><p>Adicione todas as faixas desta música, digite o nome e toque em Criar música.</p><p id="picked" class="mono"></p><p><button id="more">+ Adicionar outra faixa</button></p><div class="row"><input type="text" id="songname" class="name" aria-label="Nome da música"><button id="createSong">Criar música</button><button id="cancelSong">Cancelar</button></div></div>
@@ -196,9 +196,13 @@ function demo(){const sin=(f,t)=>Math.sin(2*Math.PI*f*t),root=t=>[110,146.83,164
 const DRIVE_CLIENT_ID="112862569444-u9uq77945aepjb5bum6rss54qqvuf68a.apps.googleusercontent.com",DRIVE_FOLDER="1hP0U9PdSkSDmkhvgOOtT3KwB_8GdGWnq";
 let driveToken=null;
 function driveAuth(){return new Promise((ok,no)=>{
- const go=()=>{const tc=google.accounts.oauth2.initTokenClient({client_id:DRIVE_CLIENT_ID,scope:"https://www.googleapis.com/auth/drive.readonly",callback:r=>{if(r.access_token){driveToken=r.access_token;ok()}else no(new Error(r.error||"sem token"))},error_callback:e=>no(e)});tc.requestAccessToken({prompt:driveToken?"":"consent"})};
- if(window.google&&google.accounts)return go();
- const sc=document.createElement("script");sc.src="https://accounts.google.com/gsi/client";sc.onload=go;sc.onerror=no;document.head.append(sc)})}
+ if(driveToken)return ok();
+ const h=new URLSearchParams(location.hash.slice(1));
+ if(h.get("access_token")){driveToken=h.get("access_token");history.replaceState(null,"",location.pathname);return ok()}
+ sessionStorage.setItem("oca-drive-resume","1");
+ const u="https://accounts.google.com/o/oauth2/v2/auth?client_id="+encodeURIComponent(DRIVE_CLIENT_ID)+"&redirect_uri="+encodeURIComponent(location.origin+location.pathname)+"&response_type=token&scope="+encodeURIComponent("https://www.googleapis.com/auth/drive.readonly")+"&prompt=consent";
+ location.href=u;
+})}
 async function driveList(q){let files=[],pageToken="";
  do{const u="https://www.googleapis.com/drive/v3/files?q="+encodeURIComponent(q)+"&pageSize=1000&fields=nextPageToken,files(id,name,mimeType,size,parents)&orderBy=name"+(pageToken?"&pageToken="+pageToken:"");
   const r=await fetch(u,{headers:{Authorization:"Bearer "+driveToken}});if(!r.ok)throw new Error("Drive "+r.status);
@@ -364,5 +368,6 @@ setInterval(()=>{if(showStart){const s=(Date.now()-showStart)/1000|0;$("#clock")
 <script>if("serviceWorker" in navigator){const had=!!navigator.serviceWorker.controller,t0=Date.now();
  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!playing&&Date.now()-t0<20000)location.reload()});
  navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{})}</script>
+<script>if(location.hash.includes("access_token")&&sessionStorage.getItem("oca-drive-resume")){sessionStorage.removeItem("oca-drive-resume");setTimeout(()=>{view="lib";render();importDrive()},800)}</script>
 </body>
 </html>
