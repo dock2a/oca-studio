@@ -80,7 +80,7 @@ html{background:#0b0e15}body{background:transparent}
 <body>
 <div id="wall" aria-hidden="true"></div>
 <div id="app">
-<header><h1 class="logo" aria-label="OCA STÚDIO"><svg viewBox="0 0 48 52" width="42" height="46" aria-hidden="true"><defs><linearGradient id="ouro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe7a3"/><stop offset=".5" stop-color="#e8b449"/><stop offset="1" stop-color="#b9822a"/></linearGradient></defs><path d="M24 50C17 46 3 27 3 15C3 6 12 2 24 2S45 6 45 15C45 27 31 46 24 50Z" fill="#05070b" stroke="url(#ouro)" stroke-width="2.5"/><g stroke="url(#ouro)" stroke-width="3" stroke-linecap="round"><path d="M12 15v5M17 11v13M22 7v20M27 13v11M32 10v16M37 14v6"/></g></svg><span><b>OCA</b><small>STÚDIO</small></span><em class="ver">v17</em></h1><div class="row"><span class="mono">Show <b id="clock">0:00:00</b></span><button id="clockReset">Zerar</button></div></header>
+<header><h1 class="logo" aria-label="OCA STÚDIO"><svg viewBox="0 0 48 52" width="42" height="46" aria-hidden="true"><defs><linearGradient id="ouro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe7a3"/><stop offset=".5" stop-color="#e8b449"/><stop offset="1" stop-color="#b9822a"/></linearGradient></defs><path d="M24 50C17 46 3 27 3 15C3 6 12 2 24 2S45 6 45 15C45 27 31 46 24 50Z" fill="#05070b" stroke="url(#ouro)" stroke-width="2.5"/><g stroke="url(#ouro)" stroke-width="3" stroke-linecap="round"><path d="M12 15v5M17 11v13M22 7v20M27 13v11M32 10v16M37 14v6"/></g></svg><span><b>OCA</b><small>STÚDIO</small></span><em class="ver">v18</em></h1><div class="row"><span class="mono">Show <b id="clock">0:00:00</b></span><button id="clockReset">Zerar</button></div></header>
 <nav><button data-v="stage">Palco</button><button data-v="mix">Canais</button><button data-v="set">Repertório</button><button data-v="lib">Lista de músicas</button><button data-v="shows">Shows prontos</button></nav>
 <div id="msg" role="status"></div>
 <div class="box" id="namebox" hidden><p>Adicione todas as faixas desta música, digite o nome e toque em Criar música.</p><p id="picked" class="mono"></p><p><button id="more">+ Adicionar outra faixa</button></p><div class="row"><input type="text" id="songname" class="name" aria-label="Nome da música"><button id="createSong">Criar música</button><button id="cancelSong">Cancelar</button></div></div>
@@ -107,6 +107,8 @@ function save(store,val,key){if(!db)return;try{const t=db.transaction(store,"rea
 const saveMeta=()=>save("meta",{lists,listId,master,swap},"state");
 const list=()=>lists.find(l=>l.id===listId);
 const song=id=>songs.find(s=>s.id===id);
+async function fullSong(id){try{return await req(db.transaction("songs").objectStore("songs").get(id))}catch(e){return song(id)}}
+async function saveSong(s){const full=await fullSong(s.id);if(full){full.tone=s.tone;full.cache=s.cache;s.tracks.forEach((t,i)=>{if(full.tracks[i])Object.assign(full.tracks[i],{vol:t.vol,gain:t.gain,mute:t.mute,solo:t.solo,pan:t.pan})});save("songs",full)}else save("songs",s)}
 /* áudio */
 function audio(){if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();out=ac.createGain();split=ac.createChannelSplitter(2);merge=ac.createChannelMerger(2);out.channelCount=2;out.channelCountMode="explicit";out.connect(split);merge.connect(ac.destination);route();out.gain.value=master}if(ac.state!=="running")ac.resume();return ac}
 function route(){if(!ac)return;split.disconnect();split.connect(merge,0,swap?1:0);split.connect(merge,1,swap?0:1)}
@@ -137,17 +139,17 @@ async function unpack(p){const parts=[];let err=null;const dec=new AudioDecoder(
  const cfg={codec:"opus",sampleRate:48000,numberOfChannels:p.ch};if(p.desc)cfg.description=p.desc;dec.configure(cfg);for(const c of p.chunks)dec.decode(new EncodedAudioChunk({type:"key",timestamp:c.t,duration:c.d,data:c.u}));await dec.flush();dec.close();if(err)throw err;
  const n=Math.round(p.sec*48000),b=ac.createBuffer(p.ch,n,48000);for(let c=0;c<p.ch;c++){const y=b.getChannelData(c);let o=0;for(const d of parts){const x=d[c]||d[0];if(o<n)y.set(x.subarray(0,n-o),o);o+=x.length}}return b}
 let queue=Promise.resolve();
-function load(id){const run=queue.then(async()=>{if(buffers[id])return buffers[id];const s=song(id),a=audio(),tone=s.tone||0,kept=s.cache&&s.cache.tone===tone?s.cache.tracks:null,fresh=[];let done=0,made=false;
+function load(id){const run=queue.then(async()=>{if(buffers[id])return buffers[id];const s=await fullSong(id)||song(id),a=audio(),tone=s.tone||0,kept=s.cache&&s.cache.tone===tone?s.cache.tracks:null,fresh=[];let done=0,made=false;
   const moves=t=>tone&&!noTone.test(t.name);msg("Carregando 0 de "+s.tracks.length+" faixas…");
-  const r=await Promise.all(s.tracks.map(async(t,k)=>{let b=null,ready=false;if(moves(t)&&kept&&kept[k])try{b=await unpack(kept[k]);fresh[k]=kept[k];ready=true}catch(e){}
-   if(!b)b=await a.decodeAudioData(await t.blob.arrayBuffer());msg("Carregando "+(++done)+" de "+s.tracks.length+" faixas…");return{b,ready}}));
+  const r=[];for(let k=0;k<s.tracks.length;k++){const t=s.tracks[k];r[k]=await (async()=>{let b=null,ready=false;if(moves(t)&&kept&&kept[k])try{b=await unpack(kept[k]);fresh[k]=kept[k];ready=true}catch(e){}
+   if(!b)b=await a.decodeAudioData(await t.blob.arrayBuffer());msg("Carregando "+(++done)+" de "+s.tracks.length+" faixas…");return{b,ready}})()}
   for(let k=0;k<r.length;k++){const t=s.tracks[k];if(moves(t)&&!r[k].ready){msg("Mudando o tom: faixa "+(k+1)+" de "+r.length+"…");r[k].b=await shift(r[k].b,tone);fresh[k]=await pack(r[k].b);made=true}}
   if(tone!==(s.tone||0))return load.again;msg("");
-  if(made){const ok=s.tracks.every((t,k)=>noTone.test(t.name)||fresh[k]);if(ok){s.cache={tone,tracks:fresh};try{await stored(s);msg("Tom "+(tone>0?"+":"")+tone+" salvo nesta música.")}catch(e){delete s.cache;msg("Tom pronto, mas não consegui salvar. O celular pode estar sem espaço.")}}else msg("Tom pronto, mas não consegui salvar o áudio.")}
+  if(made){const ok=s.tracks.every((t,k)=>noTone.test(t.name)||fresh[k]);if(ok){s.cache={tone,tracks:fresh};try{await saveSong(s);msg("Tom "+(tone>0?"+":"")+tone+" salvo nesta música.")}catch(e){delete s.cache;msg("Tom pronto, mas não consegui salvar. O celular pode estar sem espaço.")}}else msg("Tom pronto, mas não consegui salvar o áudio.")}
   return buffers[id]=r.map(x=>x.b)});queue=run.catch(()=>{});return run.then(r=>r===load.again?load(id):r)}
 let toneTimer;
 function changeTone(d){const id=cueId||cur,s=song(id);if(!s)return msg("Toque em uma música primeiro.");if(playing&&id===cur)return msg("Pare a música para mudar o tom.");
- s.tone=d?Math.max(-6,Math.min(6,(s.tone||0)+d)):0;delete buffers[id];if(!s.tone)delete s.cache;save("songs",s);render();clearTimeout(toneTimer);toneTimer=setTimeout(()=>load(id).catch(()=>msg("Não consegui mudar o tom. Pode ser falta de memória.")),900)}
+ s.tone=d?Math.max(-6,Math.min(6,(s.tone||0)+d)):0;delete buffers[id];if(!s.tone)delete s.cache;saveSong(s);render();clearTimeout(toneTimer);toneTimer=setTimeout(()=>load(id).catch(()=>msg("Não consegui mudar o tom. Pode ser falta de memória.")),900)}
 async function play(id,from=0){cancelPause();const my=++token;kill();cur=id;offset=from;if(cueId===id)cueId=null;openPad=null;loading=true;msg("Carregando…");render();
  try{for(const k in buffers)if(k!==id&&k!==cueId)delete buffers[k];const bufs=await load(id);if(my!==token)return;const a=audio();gains={};const when=a.currentTime+.08;
   bufs.forEach((b,i)=>{const src=a.createBufferSource(),g=a.createGain(),p=a.createStereoPanner?a.createStereoPanner():null;src.buffer=b;src.connect(g);if(p){g.connect(p);p.connect(out)}else g.connect(out);gains[i]={g,p};if(from<b.duration){src.start(when,from);srcs.push(src)}});
@@ -322,7 +324,7 @@ document.addEventListener("click",async e=>{const nav=e.target.closest("[data-v]
   if(a==="restart")return play(cur);if(a==="halt"){openPad=null;return stop()}
   if(a==="down1")return changeTone(-1);if(a==="up1")return changeTone(1);if(a==="tone0")return changeTone(0);
   if(a==="swap"){swap=!swap;route()}
-  if(a==="mute"||a==="solo"){s.tracks[i][a]=!s.tracks[i][a];mixGains();save("songs",s)}
+  if(a==="mute"||a==="solo"){s.tracks[i][a]=!s.tracks[i][a];mixGains();saveSong(s)}
   if(a==="new"||a==="rename"){naming=a;$("#newbox").hidden=false;$("#newname").value=a==="rename"?list().name:"";return $("#newname").focus()}
   if(a==="av")return $("#avatar").click();
   
@@ -351,8 +353,8 @@ document.addEventListener("change",e=>{const t=e.target,s=song(cur);
  if(t.id==="files"){importFiles([...t.files]);t.value="";return}
  if(t.id==="lsel"){listId=t.value;cueId=null;cancelPause();saveMeta();return render()}
  if(t.dataset.after!==undefined){list().items[t.dataset.after].after=t.value==="null"?null:+t.value;return saveMeta()}
- if(t.dataset.pan!==undefined){s.tracks[t.dataset.pan].pan=+t.value;mixGains();return save("songs",s)}
- if(t.dataset.k)save("songs",s)});
+ if(t.dataset.pan!==undefined){s.tracks[t.dataset.pan].pan=+t.value;mixGains();return saveSong(s)}
+ if(t.dataset.k)saveSong(s)});
 $("#createSong").onclick=createOne;$("#more").onclick=()=>$("#files").click();$("#cancelSong").onclick=()=>{pending=null;$("#namebox").hidden=true};
 const intro=$("#intro"),closeIntro=()=>{intro.hidden=true};intro.onclick=closeIntro;intro.onkeydown=closeIntro;setTimeout(closeIntro,7000);
 $("#playBtn").onclick=()=>{if(loading)return;if(playing)return pause();const id=cueId||cur||(list().items[0]||{}).songId;if(!id)return msg("Adicione uma música primeiro.");play(id,id===cur?offset:0)};
@@ -378,7 +380,7 @@ setInterval(()=>{if(showStart){const s=(Date.now()-showStart)/1000|0;$("#clock")
  if(st)for(const l of st.lists)try{const b=await req(db.transaction("meta").objectStore("meta").get("av_"+l.id));if(b)setAvatar(l.id,b)}catch(e){}
  if(st){({lists,listId,master,swap}=st)}else{lists=[{id:"show",name:"Meu show",items:[]}];listId="show"}
  navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{});
- lists.forEach(l=>l.items=l.items.filter(i=>song(i.songId)));setMaster(master);render()})();
+ songs.forEach(x=>{delete x.cache;x.tracks.forEach(t=>delete t.blob)});lists.forEach(l=>l.items=l.items.filter(i=>song(i.songId)));setMaster(master);render()})();
 </script>
 
 <script>if("serviceWorker" in navigator){const had=!!navigator.serviceWorker.controller,t0=Date.now();
