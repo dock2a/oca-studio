@@ -1,0 +1,29 @@
+name: publicar
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/publicar.yml']
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar index gerado
+        run: |
+          curl -L -o /tmp/index.html "https://drive.google.com/uc?export=download&id=1gUOoFRJwBKh3eOZfhl2ojkKS1p9jR-GX"
+          ls -l /tmp/index.html
+          grep -q 'v42' /tmp/index.html
+          grep -q '60 SEGUNDOS - GUSTTAVO LIMA' /tmp/index.html
+          grep -q 'AI QUE DO - THAEME E THIAGO' /tmp/index.html
+          grep -q 'APROVEITA QUE EU TO BRIGADO - NATTAN' /tmp/index.html
+          cp /tmp/index.html show/index.html
+          rm -rf .github/workflows/atualizar.yml .github/workflows/publicar.yml
+      - name: Publicar
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A show/index.html .github/workflows
+          git commit -m "v42: 60 Segundos, Ai Que Do e Aproveita no repertorio"
+          git push
